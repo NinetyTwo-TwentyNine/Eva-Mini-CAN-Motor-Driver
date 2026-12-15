@@ -47,12 +47,6 @@
 volatile uint64_t sys_timer = 0;
 
 // Frequency calculation
-volatile uint32_t IC_Array32[IC_ARRAY32_SIZE][SENSOR_COUNT_MAX] = {{0}, {0}, {0}};
-volatile uint8_t IC_Array8[IC_ARRAY8_SIZE][SENSOR_COUNT_MAX] = {{1}, {1}, {1}, {1}}; // Initialize the 'initial' pos (IC_ARRAY8_POS_CAPTURE_INITIAL) as true
-
-float sensor_frequency[SENSOR_COUNT_MAX] = {0};
-uint64_t sensor_last_check_time[SENSOR_COUNT_MAX] = {0};
-
 SENSADDR_TIM_TypeDef* sensor_address_timer[SENSOR_COUNT_MAX] = {
 	&(SENSADDR_TIM_TypeDef){TIM2, 3},	
 	&(SENSADDR_TIM_TypeDef){TIM1, 3},
@@ -70,9 +64,6 @@ SENSADDR_GPIO_TypeDef* sensor_address_gpio[SENSOR_COUNT_MAX] = {
 };
 
 // MCP23008
-uint8_t mcp23_check_required = false, mcp23_check_allowed = false, mcp23_check_result_output, mcp23_check_result_input, mcp23_check_result_success;
-uint64_t mcp23_last_check_time = 0;
-
 uint8_t mcp_off_button_counter = 0;
 uint64_t mcp_off_button_time = 0;
 
@@ -80,77 +71,24 @@ uint64_t mcp_off_button_time = 0;
 uint8_t can_last_send_success = false, can_should_stop_motor = false;
 uint64_t can_last_send_time = 0, can_test_initialization_time = 0;
 
-// UI/Logic
+// Logic: UI
 UI_Screen main_screen = {0};
 uint8_t main_ui_on = false, ui_update_required = false;
 uint8_t switch_to_start_menu_allowed = false, currently_on_start_menu = false;
 uint64_t ui_last_update_time = 0, ui_last_callback_time = 0;
 
-Logic_State_Type curr_logic_state = LSTATE_NONE;
-uint64_t main_logic_last_tick_time = 0;
-
-uint8_t user_params_differentiate = false;
-uint32_t user_params_array[USER_PARAMS_COUNT] = {0};
-uint64_t user_params_last_save_time = 0;
-
+// Logic: User parameters
 uint8_t current_state_seeder_down = false, current_state_bunker_full = false;
 float current_can_motor_speed = 0, current_actual_motor_speed = 0, current_fan_speed = 0, current_seeder_speed = 0, current_quota = 0;
 
+// Logic: Error handling
 uint8_t error_notification_beep_counter[ERROR_COUNT_TOTAL] = {0};
 uint8_t error_state_array[ERROR_STATE_ARRAY_COUNT][ERROR_COUNT_TOTAL] = {{0}, {0}, {0}, {0}};
 uint64_t error_last_activation_change[ERROR_COUNT_TOTAL] = {0}, error_notification_start_end[ERROR_COUNT_TOTAL] = {0}, error_on_time[ERROR_COUNT_TOTAL] = {0};
 
-// Resources
-uint8_t logo_ok_mark[LOGO_OK_MARK_SIZE] = {
-	0x1C, 0x00,
-  0x22, 0x00,
-  0x41, 0x00,
-  0xA0, 0x80,
-  0xA0, 0x80,
-  0x92, 0x80,
-  0x94, 0x80,
-  0x49, 0x00,
-  0x22, 0x00,
-  0x1C, 0x00
-};
-
-uint8_t logo_question_mark[LOGO_QUESTION_MARK_SIZE] = {
-  0xFF, 0x80,
-  0x80, 0x80,
-  0x9C, 0x80,
-  0xA2, 0x80,
-  0x84, 0x80,
-  0x88, 0x80,
-  0x80, 0x80,
-  0x88, 0x80,
-  0x80, 0x80,
-  0xFF, 0x80
-};
-
-uint8_t logo_error_alert[LOGO_ERROR_ALERT_SIZE] = {
-	0x08, 0x00,
-  0x14, 0x00,
-  0x14, 0x00,
-  0x2A, 0x00,
-  0x2A, 0x00,
-  0x49, 0x00,
-  0x41, 0x00,
-  0x88, 0x80,
-  0x80, 0x80,
-  0xFF, 0x80
-};
-
-uint8_t logo_seeder_state[LOGO_SEEDER_STATE_SIZE] = {
-	0x1F,
-  0x1F,
-  0x1F,
-  0x0F,
-  0x06,
-  0x68,
-  0x90,
-  0x90,
-  0x60
-};
+// Logic: State flow
+Logic_State_Type curr_logic_state = LSTATE_NONE;
+uint64_t main_logic_last_tick_time = 0;
 
 /* USER CODE END PV */
 
@@ -158,11 +96,11 @@ uint8_t logo_seeder_state[LOGO_SEEDER_STATE_SIZE] = {
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_I2C2_Init(void);
-static void MX_SPI2_Init(void);
 static void MX_TIM1_Init(void);
 static void MX_TIM2_Init(void);
 static void MX_TIM3_Init(void);
 static void MX_TIM4_Init(void);
+static void MX_SPI2_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -226,9 +164,9 @@ void sendCANPackage(float speed, uint8_t direction)
 	parseMotorSpeed(direction, fractional_part, whole_part, speedData);
 
 	uint8_t msg[8] = {0};
-	setMotorControl(speedData, 0x01700002, msg);
+	setMotorControl(speedData, CAN_ID_MOTOR, msg);
 	
-	uint8_t ok = LL_CAN_Send(MOTOR_CAN_ID, msg, true);
+	uint8_t ok = LL_CAN_Send(CAN_ID_DEVICE, msg, true);
 	if (ok)
 	{
 		can_last_send_time = sys_timer;
@@ -325,14 +263,14 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_I2C2_Init();
-  MX_SPI2_Init();
   MX_TIM1_Init();
   MX_TIM2_Init();
   MX_TIM3_Init();
   MX_TIM4_Init();
+  MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
 	
-  LL_TIM_EnableIT_UPDATE(TIM1);
+	LL_TIM_EnableIT_UPDATE(TIM1);
   LL_TIM_EnableCounter(TIM1);
 	
   LL_TIM_EnableIT_UPDATE(TIM2);
@@ -371,15 +309,18 @@ int main(void)
 	LL_TIM_EnableIT_UPDATE(TIM4);
   LL_TIM_EnableCounter(TIM4);
 	
-	
-	ssd1325_begin_default();
-	sequence_turnDisplayOn(false);
-	
-	LL_CAN_Init(true);
+	LL_CAN_Init(CAN_REMAP_POS);
 	NVIC_SetPriority(USB_HP_CAN1_TX_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),10, 0));
 	NVIC_SetPriority(CAN1_SCE_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),10, 0));
 	NVIC_EnableIRQ(USB_HP_CAN1_TX_IRQn);
 	NVIC_EnableIRQ(CAN1_SCE_IRQn);
+	
+	NVIC_SetPriority(SPI2_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),10, 0));
+	NVIC_EnableIRQ(SPI2_IRQn);
+	
+	
+	ssd1325_begin_default();
+	sequence_turnDisplayOn(false);
 	
 	LL_I2C_Enable(MCP23008_I2C);
 	mcp23008_write_register(MCP23008_REG_IODIR, MCP23008_PINS_SETUP);
@@ -387,7 +328,6 @@ int main(void)
 	mcp23008_write_register(MCP23008_REG_GPINTEN, MCP23008_PINS_SETUP);
 	mcp23008_write_register(MCP23008_REG_INTCON, MCP23008_PINS_SETUP);
 	mcp23008_write_register(MCP23008_REG_DEFVAL, MCP23008_PINS_SETUP);
-	
 	LL_GPIO_ResetOutputPin(GPIOC, LL_GPIO_PIN_13);
 	LL_mDelay(100);
 	LL_GPIO_SetOutputPin(GPIOC, LL_GPIO_PIN_13);
@@ -399,12 +339,14 @@ int main(void)
 	LL_GPIO_ResetOutputPin(GPIOC, LL_GPIO_PIN_13);
 	LL_mDelay(100);
 	LL_GPIO_SetOutputPin(GPIOC, LL_GPIO_PIN_13);
-	
 	mcp23008_read_register(MCP23008_REG_GPIO);
-	NVIC_SetPriority(EXTI2_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),10, 0));
-	NVIC_EnableIRQ(EXTI2_IRQn);
 	
 	restore_user_params_batch();
+	
+	NVIC_SetPriority(EXTI2_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),10, 0));
+	NVIC_SetPriority(EXTI9_5_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),10, 0));
+	NVIC_EnableIRQ(EXTI2_IRQn);
+	NVIC_EnableIRQ(EXTI9_5_IRQn);
 	
   /* USER CODE END 2 */
 
@@ -416,21 +358,7 @@ int main(void)
 		{
 			case LSTATE_MAIN_LOGIC:
 			{
-				for (uint8_t sensor_num = 0; sensor_num < SENSOR_COUNT_MAX; sensor_num++)
-				{
-					if (SENSADDR_MASK_TIMS & (1 << sensor_num))
-					{
-						if (IC_Array8[IC_ARRAY8_POS_CAPTURE_ERROR][sensor_num] == false && IC_Array8[IC_ARRAY8_POS_CAPTURE_COMPLETE][sensor_num] == true)
-						{
-							sensor_frequency[sensor_num] = calculate_frequency(sensor_num);
-							sensor_last_check_time[sensor_num] = sys_timer;
-						}
-						else if (sys_timer - sensor_last_check_time[sensor_num] >= SENSOR_VALUE_LOST_TIME)
-						{
-							sensor_frequency[sensor_num] = 0;
-						}
-					}
-				}
+				calculate_sensor_frequencies();
 				
 				if (sys_timer - main_logic_last_tick_time >= MAIN_LOGIC_TICK_TIME)
 				{
@@ -446,9 +374,9 @@ int main(void)
 					
 					SENSADDR_GPIO_TypeDef *seeder_sensor_addr = sensor_address_gpio[SENSADDR_POS_SEEDER], *bunker_sensor_addr = sensor_address_gpio[SENSADDR_POS_BUNKER];
 					uint8_t bunker_sensor_output = LL_GPIO_IsInputPinSet(bunker_sensor_addr->port, bunker_sensor_addr->pin_mask), seeder_sensor_output = LL_GPIO_IsInputPinSet(seeder_sensor_addr->port, seeder_sensor_addr->pin_mask);
-					// Each sensor goes through an optocoupler (with a pull up on the MCU's side), so the logic is inversed
-					current_state_seeder_down = (SENSOR_TYPE_SEEDER_NPN)? seeder_sensor_output : !seeder_sensor_output;
-					current_state_bunker_full = (SENSOR_TYPE_BUNKER_NPN)? bunker_sensor_output : !bunker_sensor_output;
+					// Accounts for each PNP/NPN sensor going through an optocoupler (assumes every sensor is NO though)
+					current_state_seeder_down = (SENSADDR_MASK_INPUT_PNP & (1 << SENSADDR_POS_SEEDER)) ? !seeder_sensor_output : seeder_sensor_output;
+					current_state_bunker_full = (SENSADDR_MASK_INPUT_PNP & (1 << SENSADDR_POS_BUNKER)) ? !bunker_sensor_output : bunker_sensor_output;
 					
 					float prev_seeder_speed = current_seeder_speed;
 					
@@ -461,15 +389,9 @@ int main(void)
 					{
 						current_actual_motor_speed = sensor_frequency[SENSADDR_POS_MOTOR] * SECONDS_IN_MINUTE;
 						
-						float calculation_motor_speed = current_can_motor_speed;
-						if (error_state_array[ERROR_STATE_ACTIVE][ERROR_TYPE_CAN])
+						if (!error_state_array[ERROR_STATE_ACTIVE][ERROR_TYPE_CAN] && !error_state_array[ERROR_STATE_ACTIVE][ERROR_TYPE_EMPTY] && !error_state_array[ERROR_STATE_ACTIVE][ERROR_TYPE_MOTOR])
 						{
-							calculation_motor_speed = 0;
-						}
-						
-						if (!error_state_array[ERROR_STATE_ACTIVE][ERROR_TYPE_EMPTY])
-						{
-							current_quota = calculateQuota_fromSpeed(user_seeder_width, current_seeder_speed, user_mass_per_turn, calculation_motor_speed);
+							current_quota = calculateQuota_fromSpeed(user_seeder_width, current_seeder_speed, user_mass_per_turn, current_can_motor_speed);
 						}
 					}
 					
@@ -516,6 +438,9 @@ int main(void)
 							}
 						}
 					}
+					
+					// UI displays the actual motor speed parameter
+					current_actual_motor_speed = error_state_array[ERROR_STATE_ACTIVE][ERROR_TYPE_CAN] ? 0 : current_can_motor_speed;
 				}
 			}
 			break;
@@ -558,79 +483,70 @@ int main(void)
 			break;
 		}
 		
+		ext_comm_slave_process();
 		
-		if (mcp23_check_required && (sys_timer - mcp23_last_check_time) >= MCP23008_DEBOUNCE_WAIT_TIME)
+		
+		
+		mcp23008_perform_task();
+		if (mcp23_check_result_success)
 		{
-			mcp23008_matrix_check();
-			if (mcp23_check_result_success)
+			uint8_t matrix_pos = mcp23_check_result_input * 10 + mcp23_check_result_output * 1;
+			switch(matrix_pos)
 			{
-				uint8_t matrix_pos = mcp23_check_result_input * 10 + mcp23_check_result_output * 1;
-				switch(matrix_pos)
-				{
-					case MATRIX_POS_BUTTON_DOWN:
-						UI_PerformUserInteraction(&main_screen, PRESS_TYPE_DOWN);
+				case MATRIX_POS_BUTTON_DOWN:
+					UI_PerformUserInteraction(&main_screen, PRESS_TYPE_DOWN);
+					ui_update_required = true;
+				break;
+				case MATRIX_POS_BUTTON_UP:
+					UI_PerformUserInteraction(&main_screen, PRESS_TYPE_UP);
+					ui_update_required = true;
+				break;
+				case MATRIX_POS_BUTTON_OK:
+					UI_PerformUserInteraction(&main_screen, PRESS_TYPE_OK);
+					ui_update_required = true;
+				break;
+				case MATRIX_POS_BUTTON_MENU:
+					if (switch_to_start_menu_allowed && !currently_on_start_menu)
+					{
+						UI_BuildStartMenu(&main_screen);
 						ui_update_required = true;
-						break;
-					case MATRIX_POS_BUTTON_UP:
-						UI_PerformUserInteraction(&main_screen, PRESS_TYPE_UP);
-						ui_update_required = true;
-						break;
-					case MATRIX_POS_BUTTON_OK:
-						UI_PerformUserInteraction(&main_screen, PRESS_TYPE_OK);
-						ui_update_required = true;
-						break;
-					case MATRIX_POS_BUTTON_MENU:
-						if (switch_to_start_menu_allowed && !currently_on_start_menu)
+					}
+				break;
+				case MATRIX_POS_BUTTON_POWER:
+					if (!main_ui_on)
+					{
+						if (sys_timer - mcp_off_button_time >= 1 * MILLIS_IN_SECOND)
 						{
-							UI_BuildStartMenu(&main_screen);
-							ui_update_required = true;
+							sequence_turnDisplayOn(true);
+							mcp_off_button_counter = 0;
 						}
-						break;
-					case MATRIX_POS_BUTTON_POWER:
-						if (!main_ui_on)
+					}
+					else
+					{
+						if (sys_timer - mcp_off_button_time > (MCP23008_BUTTON_CHECK_TIME + 25))
 						{
-							if (sys_timer - mcp_off_button_time >= 1 * MILLIS_IN_SECOND)
-							{
-								sequence_turnDisplayOn(true);
-								mcp_off_button_counter = 0;
-							}
+							mcp_off_button_counter = 0;
 						}
-						else
+						mcp_off_button_counter++;
+						mcp_off_button_time = sys_timer;
+						
+						if (mcp_off_button_counter >= 10)
 						{
-							if (sys_timer - mcp_off_button_time > (MCP23008_BUTTON_CHECK_TIME + 25))
+							if (user_params_differentiate)
 							{
-								mcp_off_button_counter = 0;
+								save_user_params_batch();
 							}
-							mcp_off_button_counter++;
-							mcp_off_button_time = sys_timer;
-							
-							if (mcp_off_button_counter >= 10)
-							{
-								if (user_params_differentiate)
-								{
-									save_user_params_batch();
-								}
-								sequence_turnDisplayOn(false);
-								mcp_off_button_counter = 0;
-							}
+							sequence_turnDisplayOn(false);
+							mcp_off_button_counter = 0;
 						}
-						break;
-				}
+					}
+				break;
 			}
 		}
 
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-		if (!mcp23_check_allowed)
-		{
-			if ((sys_timer - mcp23_last_check_time) >= MCP23008_BUTTON_CHECK_TIME)
-			{
-				mcp23_check_allowed = true;
-				mcp23008_read_register(MCP23008_REG_GPIO);
-			}
-		}
-		
 		if ( (sys_timer - ui_last_update_time) >= (1000 / UI_UPDATE_MAX_FREQUENCY) && ui_update_required && main_ui_on )
 		{
 			display_buildUIScreen(&main_screen);
@@ -755,8 +671,9 @@ static void MX_SPI2_Init(void)
   /**SPI2 GPIO Configuration
   PB13   ------> SPI2_SCK
   PB14   ------> SPI2_MISO
+  PB15   ------> SPI2_MOSI
   */
-  GPIO_InitStruct.Pin = LL_GPIO_PIN_13;
+  GPIO_InitStruct.Pin = LL_GPIO_PIN_13|LL_GPIO_PIN_15;
   GPIO_InitStruct.Mode = LL_GPIO_MODE_FLOATING;
   LL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
@@ -767,14 +684,14 @@ static void MX_SPI2_Init(void)
   LL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* SPI2 interrupt Init */
-  NVIC_SetPriority(SPI2_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),10, 0));
+  NVIC_SetPriority(SPI2_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),0, 0));
   NVIC_EnableIRQ(SPI2_IRQn);
 
   /* USER CODE BEGIN SPI2_Init 1 */
 
   /* USER CODE END SPI2_Init 1 */
   /* SPI2 parameter configuration*/
-  SPI_InitStruct.TransferDirection = LL_SPI_HALF_DUPLEX_RX;
+  SPI_InitStruct.TransferDirection = LL_SPI_FULL_DUPLEX;
   SPI_InitStruct.Mode = LL_SPI_MODE_SLAVE;
   SPI_InitStruct.DataWidth = LL_SPI_DATAWIDTH_8BIT;
   SPI_InitStruct.ClockPolarity = LL_SPI_POLARITY_LOW;
@@ -815,17 +732,17 @@ static void MX_TIM1_Init(void)
   PA11   ------> TIM1_CH4
   */
   GPIO_InitStruct.Pin = LL_GPIO_PIN_10|LL_GPIO_PIN_11;
-  GPIO_InitStruct.Mode = LL_GPIO_MODE_INPUT;
+  GPIO_InitStruct.Mode = LL_GPIO_MODE_FLOATING;
   LL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /* TIM1 interrupt Init */
-  NVIC_SetPriority(TIM1_CC_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),5, 0));
+  NVIC_SetPriority(TIM1_CC_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),0, 0));
   NVIC_EnableIRQ(TIM1_CC_IRQn);
 
   /* USER CODE BEGIN TIM1_Init 1 */
 
   /* USER CODE END TIM1_Init 1 */
-  TIM_InitStruct.Prescaler = 1800-1;
+  TIM_InitStruct.Prescaler = 900-1;
   TIM_InitStruct.CounterMode = LL_TIM_COUNTERMODE_UP;
   TIM_InitStruct.Autoreload = 65536-1;
   TIM_InitStruct.ClockDivision = LL_TIM_CLOCKDIVISION_DIV1;
@@ -876,17 +793,17 @@ static void MX_TIM2_Init(void)
   PA3   ------> TIM2_CH4
   */
   GPIO_InitStruct.Pin = LL_GPIO_PIN_0|LL_GPIO_PIN_1|LL_GPIO_PIN_2|LL_GPIO_PIN_3;
-  GPIO_InitStruct.Mode = LL_GPIO_MODE_INPUT;
+  GPIO_InitStruct.Mode = LL_GPIO_MODE_FLOATING;
   LL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /* TIM2 interrupt Init */
-  NVIC_SetPriority(TIM2_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),5, 0));
+  NVIC_SetPriority(TIM2_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),0, 0));
   NVIC_EnableIRQ(TIM2_IRQn);
 
   /* USER CODE BEGIN TIM2_Init 1 */
 
   /* USER CODE END TIM2_Init 1 */
-  TIM_InitStruct.Prescaler = 1800-1;
+  TIM_InitStruct.Prescaler = 900-1;
   TIM_InitStruct.CounterMode = LL_TIM_COUNTERMODE_UP;
   TIM_InitStruct.Autoreload = 65536-1;
   TIM_InitStruct.ClockDivision = LL_TIM_CLOCKDIVISION_DIV1;
@@ -935,13 +852,13 @@ static void MX_TIM3_Init(void)
   LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_TIM3);
 
   /* TIM3 interrupt Init */
-  NVIC_SetPriority(TIM3_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),5, 0));
+  NVIC_SetPriority(TIM3_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),0, 0));
   NVIC_EnableIRQ(TIM3_IRQn);
 
   /* USER CODE BEGIN TIM3_Init 1 */
 
   /* USER CODE END TIM3_Init 1 */
-  TIM_InitStruct.Prescaler = 1800-1;
+  TIM_InitStruct.Prescaler = 900-1;
   TIM_InitStruct.CounterMode = LL_TIM_COUNTERMODE_UP;
   TIM_InitStruct.Autoreload = 65536-1;
   TIM_InitStruct.ClockDivision = LL_TIM_CLOCKDIVISION_DIV1;
@@ -974,7 +891,7 @@ static void MX_TIM4_Init(void)
   LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_TIM4);
 
   /* TIM4 interrupt Init */
-  NVIC_SetPriority(TIM4_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),5, 0));
+  NVIC_SetPriority(TIM4_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),0, 0));
   NVIC_EnableIRQ(TIM4_IRQn);
 
   /* USER CODE BEGIN TIM4_Init 1 */

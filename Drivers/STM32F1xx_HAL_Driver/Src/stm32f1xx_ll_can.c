@@ -2,34 +2,38 @@
 #include "stm32f1xx_ll_bus.h"
 #include "stm32f1xx_ll_gpio.h"
 
-void LL_CAN_Init(uint8_t remap) {
-		LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_AFIO);
-	
-		if (!remap)
-		{
-				LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_GPIOA);
-		}
-		else
-		{
-				LL_GPIO_AF_RemapPartial2_CAN1();
-				LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_GPIOB);
-		}
-		LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_CAN1);
-	
+void LL_CAN_Init(uint8_t remap) {	
 		GPIO_TypeDef * can_port;
 		uint32_t tx_pin, rx_pin;
-		if (!remap)
+		switch(remap)
 		{
+			case LL_CAN1_REMAP_POS_0:
+			{
+				LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_GPIOA);
+				
 				can_port = GPIOA;
 				tx_pin = LL_GPIO_PIN_12;
 				rx_pin = LL_GPIO_PIN_11;
-		}
-		else
-		{
+			}
+			break;
+			case LL_CAN1_REMAP_POS_1:
+			{
+				LL_GPIO_AF_RemapPartial2_CAN1();
+				LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_GPIOB);
+				
 				can_port = GPIOB;
 				tx_pin = LL_GPIO_PIN_9;
 				rx_pin = LL_GPIO_PIN_8;
+			}
+			break;
+			default:
+			{
+				return;
+			}
 		}
+		
+		LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_CAN1);
+		LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_AFIO);
 		
     // Configure PA12/PB9 (CAN_TX) as alternate function push-pull
 		LL_GPIO_InitTypeDef GPIO_InitStruct = {0};

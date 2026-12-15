@@ -124,4 +124,27 @@ void ui_selectItem(UI_Screen* screen, uint8_t toggle, uint8_t is_selected);
 
 void UI_PerformUserInteraction(UI_Screen* screen, UI_Element_Press_Type interaction_type);
 
+
+// Resources
+#define LOGO_ERROR_ALERT_SIZE 20
+#define LOGO_ERROR_ALERT_HEIGHT 10
+#define LOGO_ERROR_ALERT_WIDTH 9
+
+#define LOGO_QUESTION_MARK_SIZE 20
+#define LOGO_QUESTION_MARK_HEIGHT 10
+#define LOGO_QUESTION_MARK_WIDTH 9
+
+#define LOGO_OK_MARK_SIZE 20
+#define LOGO_OK_MARK_HEIGHT 10
+#define LOGO_OK_MARK_WIDTH 9
+
+#define LOGO_SEEDER_STATE_SIZE 9
+#define LOGO_SEEDER_STATE_HEIGHT 9
+#define LOGO_SEEDER_STATE_WIDTH 8
+
+extern uint8_t logo_error_alert[LOGO_ERROR_ALERT_SIZE];
+extern uint8_t logo_question_mark[LOGO_QUESTION_MARK_SIZE];
+extern uint8_t logo_ok_mark[LOGO_OK_MARK_SIZE];
+extern uint8_t logo_seeder_state[LOGO_SEEDER_STATE_SIZE];
+
 #endif // _UI_SYS

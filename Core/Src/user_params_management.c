@@ -1,5 +1,9 @@
 #include "user_params_management.h"
 
+uint8_t user_params_differentiate = false;
+uint32_t user_params_array[USER_PARAMS_COUNT] = {0};
+uint64_t user_params_last_save_time = 0;
+
 // ======================
 // Parameter management
 // ======================

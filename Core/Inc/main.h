@@ -56,6 +56,7 @@ extern "C" {
 #include "flash_control.h"
 #include "i2c_control.h"
 #include "GFX_SSD1325.h"
+#include "ext_comm.h"
 #include "mcp23008.h"
 #include "can_parser.h"
 #include "frequency_calc_basic.h"
@@ -125,39 +126,7 @@ void Error_Handler(void);
 
 extern volatile uint64_t sys_timer;
 
-// Frequency calculation
-#define SENSOR_COUNT_MAX 8
-
-#define IC_ARRAY32_SIZE 3
-#define IC_ARRAY32_POS_VAL1 0
-#define IC_ARRAY32_POS_VAL2 1
-#define IC_ARRAY32_POS_DIFF 2
-
-#define IC_ARRAY8_SIZE 4
-#define IC_ARRAY8_POS_CAPTURE_INITIAL 0
-#define IC_ARRAY8_POS_CAPTURE_COMPLETE 1
-#define IC_ARRAY8_POS_CAPTURE_ERROR 2
-#define IC_ARRAY8_POS_OVERFLOW_COUNT 3
-
-extern volatile uint32_t IC_Array32[3][SENSOR_COUNT_MAX];
-extern volatile uint8_t IC_Array8[4][SENSOR_COUNT_MAX];
-
-
-#define SENSADDR_POS_FAN 0
-#define SENSADDR_POS_MOTOR 1
-#define SENSADDR_POS_SPEED 2
-#define SENSADDR_POS_SEEDER 3
-#define SENSADDR_POS_BUNKER 4
-
-#define SENSADDR_MASK_TIMS ((1 << SENSADDR_POS_FAN) | (1 << SENSADDR_POS_MOTOR) | (1 << SENSADDR_POS_SPEED))
-#define SENSADDR_MASK_GPIOS ((1 << SENSADDR_POS_SEEDER) | (1 << SENSADDR_POS_BUNKER))
-
-extern SENSADDR_TIM_TypeDef* sensor_address_timer[SENSOR_COUNT_MAX];
-extern SENSADDR_GPIO_TypeDef* sensor_address_gpio[SENSOR_COUNT_MAX];
-extern uint64_t sensor_last_check_time[SENSOR_COUNT_MAX];
-extern float sensor_frequency[SENSOR_COUNT_MAX];
-
-// SSD1306
+// SSD1325
 #define SCREEN_SPI SPI1
 #define SCREEN_I2C I2C1
 
@@ -182,15 +151,8 @@ extern float sensor_frequency[SENSOR_COUNT_MAX];
 // MCP23008
 #define MCP23008_ADDR 0x27
 #define MCP23008_I2C I2C2
-#define MCP23008_BUTTON_CHECK_TIME 175
-#define MCP23008_DEBOUNCE_WAIT_TIME 20
 
 #define MCP23008_BUTTON_ROW_COUNT 3
-#define MCP23008_PINS_SETUP 0x70
-
-extern uint8_t mcp23_check_required, mcp23_check_allowed, mcp23_check_result_output, mcp23_check_result_input, mcp23_check_result_success;
-extern uint64_t mcp23_last_check_time;
-
 
 #define MATRIX_POS_BUTTON_UP 01
 #define MATRIX_POS_BUTTON_DOWN 21
@@ -199,12 +161,43 @@ extern uint64_t mcp23_last_check_time;
 #define MATRIX_POS_BUTTON_POWER 10
 
 // CAN
-#define CAN_TRANSMISSION_INTERVAL 100
+#define CAN_REMAP_POS LL_CAN1_REMAP_POS_1
 
-extern uint8_t can_last_send_success, can_should_stop_motor;
-extern uint64_t can_last_send_time, can_test_initialization_time;
+#define CAN_ID_DEVICE 0x16000001
+#define CAN_ID_MOTOR 0x01700002
 
-// UI/Logic
+// EXT COMM
+#define EXT_COMM_SLAVE_SPI              SPI2
+
+#define EXT_COMM_REQUEST_BYTE_0         0xA5
+#define EXT_COMM_REQUEST_BYTE_1         0x37
+
+#define DEVICE_COMM_RESPONSE_OK         0x06
+#define DEVICE_COMM_RESPONSE_FAIL       0x15
+
+// Sensor positions
+#define SENSOR_COUNT_MAX 8
+
+#define SENSADDR_POS_FAN 0
+#define SENSADDR_POS_MOTOR 1
+#define SENSADDR_POS_SPEED 2
+#define SENSADDR_POS_SEEDER 3
+#define SENSADDR_POS_BUNKER 4
+
+#define SENSADDR_MASK_TIMS ((1 << SENSADDR_POS_FAN) | (1 << SENSADDR_POS_MOTOR) | (1 << SENSADDR_POS_SPEED))
+#define SENSADDR_MASK_INPUT_PNP ((1 << SENSADDR_POS_SEEDER) | (1 << SENSADDR_POS_BUNKER))
+
+extern SENSADDR_TIM_TypeDef* sensor_address_timer[];
+extern SENSADDR_GPIO_TypeDef* sensor_address_gpio[];
+
+// Control pins
+#define SENSOR_POWER_PORT GPIOC
+#define SENSOR_POWER_PIN LL_GPIO_PIN_14
+
+#define BUZZER_PORT GPIOA
+#define BUZZER_PIN LL_GPIO_PIN_9
+
+// Logic: UI
 #define UI_UPDATE_MAX_FREQUENCY 50
 #define UI_MAIN_TEXT_SIZE 1
 #define UI_MAIN_COLOR_INVERTED 1
@@ -214,42 +207,27 @@ extern uint8_t ui_update_required, main_ui_on;
 extern uint8_t switch_to_start_menu_allowed, currently_on_start_menu;
 extern uint64_t ui_last_update_time, ui_last_callback_time;
 
+// Logic: Motor control
+#define CAN_TRANSMISSION_INTERVAL 100
 
-#define SENSOR_POWER_PORT GPIOC
-#define SENSOR_POWER_PIN LL_GPIO_PIN_14
-
-#define MOTOR_CAN_ID 0x16000001
 #define MOTOR_SPEED_LIMIT_MIN 0
 #define MOTOR_SPEED_LIMIT_MAX 200
 #define MOTOR_DEFAULT_SPEED_EMPTY 30
 #define MOTOR_TURN_DIRECTION 0x00
 
+extern uint8_t can_last_send_success, can_should_stop_motor;
+extern uint64_t can_last_send_time, can_test_initialization_time;
+
+// Logic: Sensor values
 #define SENSOR_VALUE_FAN_MIN_RANGE 20
 #define SENSOR_VALUE_SPEED_BORDER_MIN 0.5
 #define SENSOR_VALUE_MOTOR_ALLOWED_DEVIATION 10
 #define SENSOR_VALUE_QUOTA_ALLOWED_DEVIATION 3
 #define SENSOR_VALUE_LOST_TIME 1500
 
-#define SENSOR_TYPE_BUNKER_NPN false
-#define SENSOR_TYPE_SEEDER_NPN false
-
-#define MAIN_LOGIC_TICK_TIME 10
-
-typedef enum
-{
-	LSTATE_NONE,
-	LSTATE_CAN_TEST,
-	LSTATE_CAN_PROCEDURE,
-	LSTATE_MAIN_LOGIC,
-} Logic_State_Type;
-
-extern Logic_State_Type curr_logic_state;
-extern uint64_t main_logic_last_tick_time;
-
-void setCurrentLogicState(Logic_State_Type new_state);
-
-
+// Logic: User parameters
 #define USER_PARAMS_COUNT 12
+
 #define USER_PARAM_SPEED_MIN 0
 #define USER_PARAM_SPEED_MAX 1
 #define USER_PARAM_FAN_SPEED_MIN 2
@@ -265,21 +243,10 @@ void setCurrentLogicState(Logic_State_Type new_state);
 
 #define USER_PARAMS_FLOAT_MASK ((1 << USER_PARAM_SPEED_MIN) | (1 << USER_PARAM_SPEED_MAX) | (1 << USER_PARAM_AREA_SESSION) | (1 << USER_PARAM_AREA_TOTAL))
 
-#define USER_DATA_SAVE_PAGE_ADDR 0x0800FC00
-#define USER_DATA_SAVE_SIZE ((USER_PARAMS_COUNT + 1)*4)
-#define USER_DATA_SAVE_INTERAVAL 300000 // 5 minutes
-
-extern uint8_t user_params_differentiate;
-extern uint32_t user_params_array[USER_PARAMS_COUNT];
-extern uint64_t user_params_last_save_time;
-
 extern uint8_t current_state_seeder_down, current_state_bunker_full;
 extern float current_can_motor_speed, current_actual_motor_speed, current_fan_speed, current_seeder_speed, current_quota;
 
-
-#define BUZZER_PORT GPIOA
-#define BUZZER_PIN LL_GPIO_PIN_9
-
+// Logic: Error handling
 #define ERROR_COUNT_TOTAL 6
 #define ERROR_TYPE_FAN 0
 #define ERROR_TYPE_MOTOR 1
@@ -306,27 +273,21 @@ extern uint64_t error_last_activation_change[ERROR_COUNT_TOTAL], error_notificat
 
 void updateErrorState(uint8_t state_pos, uint8_t error_pos, uint8_t value);
 
-// Resources
-#define LOGO_ERROR_ALERT_SIZE 20
-#define LOGO_ERROR_ALERT_HEIGHT 10
-#define LOGO_ERROR_ALERT_WIDTH 9
+// Logic: State flow
+#define MAIN_LOGIC_TICK_TIME 10
 
-#define LOGO_QUESTION_MARK_SIZE 20
-#define LOGO_QUESTION_MARK_HEIGHT 10
-#define LOGO_QUESTION_MARK_WIDTH 9
+typedef enum
+{
+	LSTATE_NONE,
+	LSTATE_CAN_TEST,
+	LSTATE_CAN_PROCEDURE,
+	LSTATE_MAIN_LOGIC,
+} Logic_State_Type;
 
-#define LOGO_OK_MARK_SIZE 20
-#define LOGO_OK_MARK_HEIGHT 10
-#define LOGO_OK_MARK_WIDTH 9
+extern Logic_State_Type curr_logic_state;
+extern uint64_t main_logic_last_tick_time;
 
-#define LOGO_SEEDER_STATE_SIZE 9
-#define LOGO_SEEDER_STATE_HEIGHT 9
-#define LOGO_SEEDER_STATE_WIDTH 8
-
-extern uint8_t logo_error_alert[LOGO_ERROR_ALERT_SIZE];
-extern uint8_t logo_question_mark[LOGO_QUESTION_MARK_SIZE];
-extern uint8_t logo_ok_mark[LOGO_OK_MARK_SIZE];
-extern uint8_t logo_seeder_state[LOGO_SEEDER_STATE_SIZE];
+void setCurrentLogicState(Logic_State_Type new_state);
 
 /* USER CODE END Private defines */
 

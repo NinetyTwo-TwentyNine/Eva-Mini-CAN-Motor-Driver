@@ -1,6 +1,14 @@
 #include "frequency_calc_basic.h"
 
-uint32_t get_apb_timer_clock(TIM_TypeDef* sensor_timer) {
+float sensor_frequency[SENSOR_COUNT_MAX] = {0};
+uint64_t sensor_last_check_time[SENSOR_COUNT_MAX] = {0};
+
+volatile uint32_t IC_Array32[IC_ARRAY32_SIZE][SENSOR_COUNT_MAX] = {{0}, {0}, {0}};
+volatile uint8_t IC_Array8[IC_ARRAY8_SIZE][SENSOR_COUNT_MAX] = {{1}, {1}, {1}, {1}}; // Initialize the 'initial' pos (IC_ARRAY8_POS_CAPTURE_INITIAL) as true
+
+	
+uint32_t get_apb_timer_clock(TIM_TypeDef* sensor_timer)
+{
 	uint32_t ppre;
 	if (sensor_timer == TIM1)
 	{
@@ -40,6 +48,26 @@ float calculate_frequency(uint8_t sensor_num)
 	
 	IC_Array8[IC_ARRAY8_POS_CAPTURE_COMPLETE][sensor_num] = 0;
 	return (float)timer_clk_hz / delta;
+}
+
+
+void calculate_sensor_frequencies()
+{
+	for (uint8_t sensor_num = 0; sensor_num < SENSOR_COUNT_MAX; sensor_num++)
+	{
+		if (SENSADDR_MASK_TIMS & (1 << sensor_num))
+		{
+			if (IC_Array8[IC_ARRAY8_POS_CAPTURE_ERROR][sensor_num] == false && IC_Array8[IC_ARRAY8_POS_CAPTURE_COMPLETE][sensor_num] == true)
+			{
+				sensor_frequency[sensor_num] = calculate_frequency(sensor_num);
+				sensor_last_check_time[sensor_num] = sys_timer;
+			}
+			else if (sys_timer - sensor_last_check_time[sensor_num] >= SENSOR_VALUE_LOST_TIME)
+			{
+				sensor_frequency[sensor_num] = 0;
+			}
+		}
+	}
 }
 
 // Done in the input capture interrupts
@@ -100,4 +128,15 @@ void capture_value(TIM_TypeDef* timer, uint8_t channel)
 
   // Save current capture as last capture
   IC_Array32[IC_ARRAY32_POS_VAL1][sensor_num] = IC_Array32[IC_ARRAY32_POS_VAL2][sensor_num];
+}
+
+void update_overflow(TIM_TypeDef* timer)
+{
+	for (uint8_t i = 0; i < SENSOR_COUNT_MAX; i++)
+	{
+		if (sensor_address_timer[i]->timer == timer)
+		{
+			IC_Array8[IC_ARRAY8_POS_OVERFLOW_COUNT][i]++;
+		}
+	}
 }

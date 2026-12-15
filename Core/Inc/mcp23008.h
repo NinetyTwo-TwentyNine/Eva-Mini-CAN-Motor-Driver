@@ -16,14 +16,18 @@
 #define MCP23008_REG_GPIO 0x09
 #define MCP23008_REG_OLAT 0x0A
 
-uint8_t mcp23008_transmission_start(uint8_t read, uint8_t restart);
-void mcp23008_transmission_send(uint8_t reg, uint8_t val);
-void mcp23008_transmission_read_p1(uint8_t reg);
-uint8_t mcp23008_transmission_read_p2(void);
-void mcp23008_transmission_stop(void);
+#define MCP23008_PINS_SETUP 0x70
+
+#define MCP23008_BUTTON_CHECK_TIME 175
+#define MCP23008_DEBOUNCE_WAIT_TIME 20
+
 uint8_t mcp23008_read_register(uint8_t reg);
 void mcp23008_write_register(uint8_t reg, uint8_t val);
 
-void mcp23008_matrix_check(void);
+void mcp23008_perform_task(void);
+void mcp23008_interrupt_handler(void);
+
+extern uint8_t mcp23_check_required, mcp23_check_allowed, mcp23_check_result_output, mcp23_check_result_input, mcp23_check_result_success;
+extern uint64_t mcp23_last_check_time;
 
 #endif // _MCP23_H

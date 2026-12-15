@@ -18,6 +18,10 @@
 
 
 // Flag and CRC positions (in half-words)
+#define USER_DATA_SAVE_PAGE_ADDR 0x0800FC00
+#define USER_DATA_SAVE_SIZE ((USER_PARAMS_COUNT + 1)*4)
+#define USER_DATA_SAVE_INTERAVAL 300000 // 5 minutes
+
 #define SAVE_POS_FLAG (USER_DATA_SAVE_SIZE/2 - 1)
 #define SAVE_POS_CRC (USER_DATA_SAVE_SIZE/2 - 2)
 
@@ -51,9 +55,13 @@ uint8_t performMotorSpeedCheck(float motor_speed);
 float calculateMinSpeed_fromMotorSpeed(uint32_t quota_kg_per_ha, uint32_t seeder_width_m, uint32_t mass_per_turn_g);
 float calculateMaxSpeed_fromMotorSpeed(uint32_t quota_kg_per_ha, uint32_t seeder_width_m, uint32_t mass_per_turn_g);
 
-
 void save_user_params_batch(void);
 void restore_user_params_batch(void);
+
+
+extern uint8_t user_params_differentiate;
+extern uint32_t user_params_array[];
+extern uint64_t user_params_last_save_time;
 
 
 #endif // _PARAMS_MNGM_H

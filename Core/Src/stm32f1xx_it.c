@@ -84,7 +84,7 @@ void NMI_Handler(void)
 void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
-
+	NVIC_SystemReset();
   /* USER CODE END HardFault_IRQn 0 */
   while (1)
   {
@@ -234,13 +234,7 @@ void TIM2_IRQHandler(void)
   /* USER CODE BEGIN TIM2_IRQn 0 */
 	if (LL_TIM_IsActiveFlag_UPDATE(TIM2)) {
     LL_TIM_ClearFlag_UPDATE(TIM2);
-	  for (uint8_t i = 0; i < SENSOR_COUNT_MAX; i++)
-		{
-			if (sensor_address_timer[i]->timer == TIM2)
-			{
-				IC_Array8[IC_ARRAY8_POS_OVERFLOW_COUNT][i]++;
-			}
-		}
+	  update_overflow(TIM2);
 	}
   /* USER CODE END TIM2_IRQn 0 */
   /* USER CODE BEGIN TIM2_IRQn 1 */
@@ -271,13 +265,7 @@ void TIM3_IRQHandler(void)
   /* USER CODE BEGIN TIM3_IRQn 0 */
 	if (LL_TIM_IsActiveFlag_UPDATE(TIM3)) {
     LL_TIM_ClearFlag_UPDATE(TIM3);
-	  for (uint8_t i = 0; i < SENSOR_COUNT_MAX; i++)
-		{
-			if (sensor_address_timer[i]->timer == TIM3)
-			{
-				IC_Array8[IC_ARRAY8_POS_OVERFLOW_COUNT][i]++;
-			}
-		}
+	  update_overflow(TIM3);
 	}
   /* USER CODE END TIM3_IRQn 0 */
   /* USER CODE BEGIN TIM3_IRQn 1 */
@@ -309,6 +297,7 @@ void TIM4_IRQHandler(void)
   if (LL_TIM_IsActiveFlag_UPDATE(TIM4))
 	{
 		LL_TIM_ClearFlag_UPDATE(TIM4);
+		
 		
 		GPIO_TypeDef* buzzer_port = BUZZER_PORT;
 		uint32_t buzzer_pin_mask = BUZZER_PIN;
@@ -429,7 +418,7 @@ void TIM4_IRQHandler(void)
 void SPI2_IRQHandler(void)
 {
   /* USER CODE BEGIN SPI2_IRQn 0 */
-	
+		ext_comm_slave_interrupt_handler();
   /* USER CODE END SPI2_IRQn 0 */
   /* USER CODE BEGIN SPI2_IRQn 1 */
 
@@ -440,16 +429,27 @@ void SPI2_IRQHandler(void)
 void TIM1_UP_IRQHandler(void) {
     if (LL_TIM_IsActiveFlag_UPDATE(TIM1)) {
       LL_TIM_ClearFlag_UPDATE(TIM1);
-			for (uint8_t i = 0; i < SENSOR_COUNT_MAX; i++)
-			{
-				if (sensor_address_timer[i]->timer == TIM1)
-				{
-					IC_Array8[IC_ARRAY8_POS_OVERFLOW_COUNT][i]++;
-				}
-			}
+			update_overflow(TIM1);
 		}
 }
 
+
+void EXTI9_5_IRQHandler(void)
+{
+  /* USER CODE BEGIN EXTI9_5_IRQn 0 */
+
+  /* USER CODE END EXTI9_5_IRQn 0 */
+  if (LL_EXTI_IsActiveFlag_0_31(LL_EXTI_LINE_5))
+  {
+		LL_EXTI_ClearFlag_0_31(LL_EXTI_LINE_5);
+    /* USER CODE BEGIN LL_EXTI_LINE_5 */
+		ext_comm_slave_nss_changed(!LL_GPIO_IsInputPinSet(GPIOA, LL_GPIO_PIN_5));
+    /* USER CODE END LL_EXTI_LINE_5 */
+  }
+  /* USER CODE BEGIN EXTI9_5_IRQn 1 */
+
+  /* USER CODE END EXTI9_5_IRQn 1 */
+}
 
 void EXTI2_IRQHandler(void)
 {
@@ -460,33 +460,8 @@ void EXTI2_IRQHandler(void)
   {
 		LL_EXTI_ClearFlag_0_31(LL_EXTI_LINE_2);
     /* USER CODE BEGIN LL_EXTI_LINE_2 */
-		if (mcp23_check_allowed)
-		{	
-			mcp23_check_allowed = false;
-			mcp23_check_required = true;
-			mcp23_last_check_time = sys_timer;
-			//NVIC_DisableIRQ(EXTI2_IRQn);
-		}
+		mcp23008_interrupt_handler();
     /* USER CODE END LL_EXTI_LINE_2 */
-  }
-  /* USER CODE BEGIN EXTI2_IRQn 1 */
-
-  /* USER CODE END EXTI2_IRQn 1 */
-}
-
-void EXTI5_IRQHandler(void)
-{
-  /* USER CODE BEGIN EXTI3_IRQn 0 */
-
-  /* USER CODE END EXTI3_IRQn 0 */
-  if (LL_EXTI_IsActiveFlag_0_31(LL_EXTI_LINE_5) != RESET)
-  {
-		LL_EXTI_ClearFlag_0_31(LL_EXTI_LINE_5);
-    /* USER CODE BEGIN LL_EXTI_LINE_3 */
-		
-		// TODO: Handle mode selection
-		
-    /* USER CODE END LL_EXTI_LINE_3 */
   }
   /* USER CODE BEGIN EXTI2_IRQn 1 */
 

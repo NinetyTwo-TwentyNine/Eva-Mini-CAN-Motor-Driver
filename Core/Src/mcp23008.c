@@ -1,5 +1,9 @@
 #include "mcp23008.h"
 
+uint8_t mcp23_check_required = false, mcp23_check_allowed = false, mcp23_check_result_output, mcp23_check_result_input, mcp23_check_result_success;
+uint64_t mcp23_last_check_time = 0;
+
+
 uint8_t mcp23008_transmission_start(uint8_t read, uint8_t restart)
 {
 	return I2Ctransmission_initialize(MCP23008_I2C, MCP23008_ADDR, read, restart);
@@ -97,4 +101,34 @@ void mcp23008_matrix_check()
 	//NVIC_EnableIRQ(EXTI2_IRQn);
 	
 	// No need for reading the GPIO register, since we've already done it in the for loop
+}
+
+
+void mcp23008_perform_task()
+{
+	mcp23_check_result_success = false;
+	if (mcp23_check_required && (sys_timer - mcp23_last_check_time) >= MCP23008_DEBOUNCE_WAIT_TIME)
+	{
+		mcp23008_matrix_check();
+	}
+	
+	if (!mcp23_check_allowed)
+	{
+		if ((sys_timer - mcp23_last_check_time) >= MCP23008_BUTTON_CHECK_TIME)
+		{
+			mcp23_check_allowed = true;
+			mcp23008_read_register(MCP23008_REG_GPIO);
+		}
+	}
+}
+
+void mcp23008_interrupt_handler()
+{
+	if (mcp23_check_allowed)
+	{	
+		mcp23_check_allowed = false;
+		mcp23_check_required = true;
+		mcp23_last_check_time = sys_timer;
+		//NVIC_DisableIRQ(EXTI2_IRQn);
+	}
 }
