@@ -434,21 +434,21 @@ void TIM1_UP_IRQHandler(void) {
 }
 
 
-void EXTI9_5_IRQHandler(void)
+void EXTI15_10_IRQHandler(void)
 {
-  /* USER CODE BEGIN EXTI9_5_IRQn 0 */
+  /* USER CODE BEGIN EXTI15_10_IRQn 0 */
 
-  /* USER CODE END EXTI9_5_IRQn 0 */
-  if (LL_EXTI_IsActiveFlag_0_31(LL_EXTI_LINE_5))
+  /* USER CODE END EXTI15_10_IRQn 0 */
+  if (LL_EXTI_IsActiveFlag_0_31(LL_EXTI_LINE_12))
   {
-		LL_EXTI_ClearFlag_0_31(LL_EXTI_LINE_5);
-    /* USER CODE BEGIN LL_EXTI_LINE_5 */
-		ext_comm_slave_nss_changed(!LL_GPIO_IsInputPinSet(GPIOA, LL_GPIO_PIN_5));
-    /* USER CODE END LL_EXTI_LINE_5 */
+		LL_EXTI_ClearFlag_0_31(LL_EXTI_LINE_12);
+    /* USER CODE BEGIN LL_EXTI_LINE_12 */
+		ext_comm_slave_nss_changed(!LL_GPIO_IsInputPinSet(GPIOB, LL_GPIO_PIN_12));
+    /* USER CODE END LL_EXTI_LINE_12 */
   }
-  /* USER CODE BEGIN EXTI9_5_IRQn 1 */
+  /* USER CODE BEGIN EXTI15_10_IRQn 1 */
 
-  /* USER CODE END EXTI9_5_IRQn 1 */
+  /* USER CODE END EXTI15_10_IRQn 1 */
 }
 
 void EXTI2_IRQHandler(void)

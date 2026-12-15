@@ -6,7 +6,7 @@ uint64_t sensor_last_check_time[SENSOR_COUNT_MAX] = {0};
 volatile uint32_t IC_Array32[IC_ARRAY32_SIZE][SENSOR_COUNT_MAX] = {{0}, {0}, {0}};
 volatile uint8_t IC_Array8[IC_ARRAY8_SIZE][SENSOR_COUNT_MAX] = {{1}, {1}, {1}, {1}}; // Initialize the 'initial' pos (IC_ARRAY8_POS_CAPTURE_INITIAL) as true
 
-	
+
 uint32_t get_apb_timer_clock(TIM_TypeDef* sensor_timer)
 {
 	uint32_t ppre;

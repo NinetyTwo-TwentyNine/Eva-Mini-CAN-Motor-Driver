@@ -133,17 +133,17 @@ extern volatile uint64_t sys_timer;
 #define SCREEN_USE_SPI true
 #define SCREEN_SPI_HARDWARE false
 
-#define CS_PORT GPIOB
+#define CS_PORT GPIOA
 #define RST_PORT GPIOB
 #define DC_PORT GPIOA
 #define SCLK_PORT GPIOB
 #define SID_PORT GPIOB
 
-#define CS_PIN LL_GPIO_PIN_12
-#define RST_PIN LL_GPIO_PIN_5
+#define CS_PIN LL_GPIO_PIN_15
+#define RST_PIN LL_GPIO_PIN_4
 #define DC_PIN LL_GPIO_PIN_8
-#define SCLK_PIN LL_GPIO_PIN_6
-#define SID_PIN LL_GPIO_PIN_7
+#define SCLK_PIN LL_GPIO_PIN_3
+#define SID_PIN LL_GPIO_PIN_5
 
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 64
